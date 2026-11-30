@@ -9,7 +9,7 @@ repositories {
     mavenCentral()
 }
 
-def runeLiteVersion = '1.13.6'
+def runeLiteVersion = '1.13.8'
 dependencies {
     compileOnly "net.runelite:client:${runeLiteVersion}"
     testImplementation "net.runelite:client:${runeLiteVersion}"
@@ -26,5 +26,11 @@ tasks.register('run', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'io.github.deathcannon.DeathCannonLauncher'
     args '--developer-mode', '--debug'
+    jvmArgs '-ea'
+}
+
+tasks.register('regression', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.deathcannon.DeathBroadcastRegression'
     jvmArgs '-ea'
 }

@@ -54,7 +54,7 @@ final class DeathBroadcast
 
     static DeathBroadcast parse(String message)
     {
-        String plain = plainText(message);
+        String plain = plainText(message).replaceFirst("^\\[[^\\]]*\\]\\s*", "");
         Matcher match = NAMED_KILLER.matcher(plain);
         boolean named = match.matches();
         if (!named)

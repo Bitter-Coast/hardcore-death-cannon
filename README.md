@@ -23,3 +23,22 @@ For a Jagex Account, open **Jagex Account** in the RuneLite sidebar, click **Add
 The plugin reacts to broadcasts that Jagex sends to your client. It compares the level printed in the announcement, so an abbreviated value such as `1.2k` is treated as 1200. For qualifying broadcasts it asynchronously looks up the player's highest reported skill on the Hardcore Worlds Hiscores. Ties go to the skill with more XP. If the lookup is unavailable or too slow for the popup, the total-level row still appears.
 
 The memorial uses Old School bitmap fonts and preserves the proportions of the original sprites at any popup scale. When a player's model is loaded in your scene, it shows a flat-shaded portrait based on the model's shape and colors. The plugin keeps up to 500 recent Hardcore Worlds sightings across world hops and RuneLite sessions. It saves new or updated sightings locally about every 30 seconds and on a normal exit. If a player dies elsewhere, the popup shows the local date, world, and last-seen location beside their cached portrait. It looks up nearby named areas from local OSRS world map data and shows **Unknown location** when a name cannot be resolved. The cache lives in `.runelite/plugin-data/hardcore-death-cannon/sightings.dat.gz`.
+
+## Death lookups and clan backup
+
+Right-click a visible memorial popup or a received death line in chat and select **Lookup**. With RuneLite's **HiScore** plugin enabled, this opens its standard Hiscore panel in a **Death Hiscores** sidebar tab and selects the Hardcore Worlds endpoint. The tab uses cache gravestone sprite 8920. Chat lookups remain available for the latest 100 received death texts, including deaths below your popup threshold. Left-click replays still obey your threshold and clan-only setting.
+
+Your own clan's system death messages act as a backup. The plugin waits **2.5 seconds** before using one. If the main broadcast arrives first or during that wait, only the main broadcast triggers a memorial. A main broadcast arriving after the fallback is suppressed too. Duplicate protection lasts ten minutes per account, is bounded in memory, and resets on logout/world hop. Normal player-written clan chat and guest clan messages do not trigger the backup. Both routes obey the total-level threshold and clan-only setting. This covers missing broadcast messages, not graphics or audio failures after a message was received.
+
+### Local tests
+
+While logged in, use these commands on any world. These tests bypass the threshold/clan-only filter, use your character, stay local to your client, and use a separate duplicate cache so they cannot suppress real deaths. Wait for one test to finish before starting another.
+
+- `::deathcannon clan`: clan message only; one memorial after 2.5 seconds.
+- `::deathcannon both`: clan first, main after one second; one memorial from the main route.
+- `::deathcannon main-first`: main first, then clan; one immediate memorial.
+- `::deathcannon late-main`: clan fallback at 2.5 seconds, main after four seconds; still one memorial.
+
+Each writes a test death line to your local chat. Right-click that line or the popup and choose **Lookup** to test Hiscores. Your own account must exist on Hardcore Worlds Hiscores to return stats. The original `::deathcannon` preview still works. Default sounds, popup scale (71%), and threshold (250) are unchanged.
+
+The standalone `DeathBroadcastRegression` test checks screenshot parsing, timing, both arrival orders, repeated messages, independent victims, reset behavior, and clan system-versus-player chat filtering. Run `gradle regression` with JDK 11+ and Gradle.
