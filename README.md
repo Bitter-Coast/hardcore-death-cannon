@@ -5,7 +5,7 @@ When RuneLite receives a Hardcore Worlds death broadcast above your total-level 
 ## Run locally
 
 1. Open a terminal at the project root.
-2. Run `gradle run` with a JDK and Gradle installed.
+2. Set `JAVA_HOME` to JDK 17 and run `./gradlew run` or `gradlew.bat run` on Windows. The launcher uses `build/dev-home` as its own client profile.
 3. In the client, enable **Hardcore Death Cannon**. The default total level threshold is **250**, the volume is **45%**, and the popup stays up for **5 seconds** at **71%** scale. Choose a duration from **1 to 15 seconds** and a scale from **50% to 150%**. The popup shrinks to fit smaller game viewports. The default threshold triggers at total level 251 and above. Volume 0 leaves the animation on.
 4. While logged in, enter `::deathcannon` in game chat to preview the effect with your own character model and highest skill on any world. Hold **Alt** and drag the visible popup to move it. RuneLite saves the position. Actual broadcasts trigger on Hardcore Worlds.
 
@@ -13,9 +13,17 @@ Turn on **Compact gravestone** to show the player name, total level, and any cla
 
 Memorials mark players on your own clan roster as **Clanmate**. Turn on **Clan only** to limit announcements and replays to clanmates. The same total-level threshold applies.
 
-The full memorial shows the killer and final hit when the broadcast names the killer, or the final hit alone otherwise. Click the original death broadcast in chat to replay the memorial using your current settings. Replay entries are kept for the latest 100 qualifying broadcast texts during the current plugin session.
+The full memorial shows the killer and final hit when the broadcast names the killer, or the final hit alone otherwise. Click the original death broadcast in chat to replay the memorial using your current settings. The chat can replay up to 100 recent memorials during the plugin session, each for up to one hour.
 
 For a Jagex Account, open **Jagex Account** in the RuneLite sidebar, click **Add Jagex Account**, and complete sign-in in the window that opens. Select your character in the sidebar, then click **Play Now**. [RuneLite developer sign-in guide](https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts)
+
+## 3D death replays
+
+The **3D Kill Cam** section belongs to Hardcore Death Cannon. **Automatic death replay sharing** is off by default. The consent dialog explains which data the relay receives. When enabled, the client uploads one compact 14-second replay to the HCW VPS after the game confirms the loss of Hardcore status. It covers seven seconds before and seven seconds after the death. Connected viewers receive it automatically, subject to their own replay filters.
+
+Right-click a matching death line and select **Play Kill Cam** to replay a clip that your client has already received. The original left-click memorial and **Lookup** are also available. Replays are kept in memory for up to one hour. Disabling sharing or closing the client clears the 3D replays. The client also cleans up expired files from older automatic saves. The VPS retains its transient delivery queue for up to 30 seconds.
+
+`./gradlew build regression` builds the single-plugin JAR in `build/libs` and runs the checks. The current VPS endpoint is in protected preview mode. A private development session can use the relay credential passed through `HCW_REPLAY_PREVIEW_TOKEN`. The credential is supplied at runtime.
 
 
 ## Broadcast coverage

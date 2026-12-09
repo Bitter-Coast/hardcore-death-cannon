@@ -19,6 +19,7 @@ import javax.swing.SwingUtilities;
 import net.runelite.api.MenuAction;
 import net.runelite.api.Point;
 import net.runelite.api.events.MenuOpened;
+import net.runelite.api.events.PostMenuSort;
 import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.plugins.hiscore.HiscorePlugin;
 import net.runelite.client.plugins.hiscore.HiscorePanel;
@@ -46,6 +47,7 @@ import net.runelite.api.widgets.Widget;
 import net.runelite.client.audio.AudioPlayer;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ClientShutdown;
 import net.runelite.client.hiscore.HiscoreClient;
@@ -57,10 +59,11 @@ import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.overlay.OverlayManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import se.sandr.killcam.KillCamRuntime;
 
 @PluginDescriptor(name = "Hardcore Death Cannon",
     internalName = "hardcore-death-cannon",
-    description = "Hardcore death memorials with clan broadcast backup and Hiscore lookups.",
+    description = "Hardcore death memorials and opt-in 3D kill cams.",
     tags = {"hardcore", "death", "broadcast"})
 public final class DeathCannonPlugin extends Plugin
 {
@@ -77,6 +80,8 @@ public final class DeathCannonPlugin extends Plugin
     @Inject private HiscoreClient hiscores;
     @Inject private ClientThread clientThread;
     @Inject private MouseManager mouseManager;
+    @Inject private KillCamRuntime killCam;
+    @Inject private EventBus eventBus;
 
     @Inject private PluginManager pluginManager;
     @Inject private ClientToolbar clientToolbar;
@@ -89,7 +94,7 @@ public final class DeathCannonPlugin extends Plugin
     private long testMainDue;
 
     private final ArrayDeque<DeathBroadcast> pending = new ArrayDeque<>();
-    private final Map<String, DeathBroadcast> replays = new LinkedHashMap<>();
+    private final Map<String, ChatDeath> replays = new LinkedHashMap<>();
     private final MouseAdapter replayClicks = new MouseAdapter()
     {
         @Override
@@ -113,6 +118,7 @@ public final class DeathCannonPlugin extends Plugin
     private Future<?> pendingSave;
     private boolean loadedSightings;
     private boolean seedPortraits;
+    private long nextReplayCleanup;
     private volatile CannonAudio audio;
     private volatile DeathBroadcast active;
     private volatile long startedAt;
@@ -138,6 +144,8 @@ public final class DeathCannonPlugin extends Plugin
         overlayManager.add(overlay);
         overlay.loadGravestone();
         mouseManager.registerMouseListener(replayClicks);
+        killCam.start(this::getPluginDirectory);
+        eventBus.register(killCam);
     }
 
     private void loadSightings()
@@ -164,6 +172,8 @@ public final class DeathCannonPlugin extends Plugin
     @Override
     protected synchronized void shutDown()
     {
+        eventBus.unregister(killCam);
+        killCam.stop();
         saveSightings();
         pending.clear();
         replays.clear();
@@ -239,7 +249,8 @@ public final class DeathCannonPlugin extends Plugin
         DeathBroadcast death = DeathBroadcast.parse(event.getMessage());
         if (death == null) { return; }
         death = death.withClanmate(clan || isClanmate(death.player));
-        rememberReplay(event.getMessage(), death);
+        long announcedAt = event.getTimestamp() > 0 ? event.getTimestamp() * 1000L : System.currentTimeMillis();
+        rememberReplay(event.getMessage(), death, announcedAt);
         if (router.offer(death, clan, monotonicMs())) { enqueueDeath(death); }
     }
 
@@ -262,7 +273,10 @@ public final class DeathCannonPlugin extends Plugin
             : death.withSighting(sightings.get(nameKey(death.player)), true);
         pending.add(memorial);
         playNext();
-        replays.replaceAll((line, previous) -> nameKey(previous.player).equals(nameKey(memorial.player)) ? memorial : previous);
+        for (ChatDeath entry : replays.values())
+        {
+            if (entry.memorial == death) { entry.memorial = memorial; }
+        }
         if (config.compactPopup())
         {
             return;
@@ -281,15 +295,35 @@ public final class DeathCannonPlugin extends Plugin
             });
     }
 
-    private void rememberReplay(String originalMessage, DeathBroadcast memorial)
+    private void rememberReplay(String originalMessage, DeathBroadcast memorial, long announcedAt)
     {
         String line = DeathBroadcast.plainText(originalMessage);
-        replays.remove(line);
-        replays.put(line, memorial);
+        long now = monotonicMs();
+        ChatDeath previous = replays.remove(line);
+        replays.put(line, new ChatDeath(memorial, announcedAt, now, previous));
         if (replays.size() > 100)
         {
             replays.remove(replays.keySet().iterator().next());
         }
+    }
+
+    private static final class ChatDeath
+    {
+        DeathBroadcast memorial;
+        final long announcedAt;
+        final long expiresAt;
+        final long ambiguousUntil;
+
+        ChatDeath(DeathBroadcast memorial, long announcedAt, long now, ChatDeath previous)
+        {
+            this.memorial = memorial;
+            this.announcedAt = announcedAt;
+            expiresAt = now + KillCamRuntime.RETENTION_MS;
+            ambiguousUntil = previous != null && previous.announcedAt != announcedAt
+                ? Math.max(previous.ambiguousUntil, previous.expiresAt) : 0;
+        }
+
+        boolean canMatchClip(long now) { return announcedAt > 0 && expiresAt > now && ambiguousUntil <= now; }
     }
 
     private synchronized void replayAt(int x, int y)
@@ -298,8 +332,10 @@ public final class DeathCannonPlugin extends Plugin
         {
             return;
         }
-        DeathBroadcast memorial = memorialAt(x, y);
-        if (memorial != null && memorial.level > config.threshold() && (!config.clanOnly() || memorial.clanmate))
+        ChatDeath chat = memorialAt(x, y);
+        if (chat == null) { return; }
+        DeathBroadcast memorial = chat.memorial;
+        if (memorial.level > config.threshold() && (!config.clanOnly() || memorial.clanmate))
         {
             active = null;
             pending.addFirst(memorial);
@@ -307,7 +343,7 @@ public final class DeathCannonPlugin extends Plugin
         }
     }
 
-    private DeathBroadcast memorialAt(int x, int y)
+    private ChatDeath memorialAt(int x, int y)
     {
         Widget scroll = client.getWidget(InterfaceID.Chatbox.SCROLLAREA);
         if (scroll == null || scroll.isHidden() || !scroll.getBounds().contains(x, y))
@@ -329,11 +365,11 @@ public final class DeathCannonPlugin extends Plugin
                     continue;
                 }
                 String text = DeathBroadcast.plainText(value);
-                DeathBroadcast memorial = replays.get(text);
+                ChatDeath memorial = replays.get(text);
                 if (memorial == null)
                 {
                     // Chat timestamp plugins can prefix the displayed message.
-                    for (Map.Entry<String, DeathBroadcast> replay : replays.entrySet())
+                    for (Map.Entry<String, ChatDeath> replay : replays.entrySet())
                     {
                         String original = replay.getKey();
                         if (text.endsWith(" " + original) || text.endsWith("]" + original))
@@ -343,7 +379,7 @@ public final class DeathCannonPlugin extends Plugin
                         }
                     }
                 }
-                if (memorial != null) { return memorial; }
+                if (memorial != null && memorial.expiresAt > monotonicMs()) { return memorial; }
             }
         }
         return null;
@@ -354,7 +390,8 @@ public final class DeathCannonPlugin extends Plugin
     {
         if (audio == null || client.getGameState() != GameState.LOGGED_IN) { return; }
         Point mouse = client.getMouseCanvasPosition();
-        DeathBroadcast death = memorialAt(mouse.getX(), mouse.getY());
+        ChatDeath chat = memorialAt(mouse.getX(), mouse.getY());
+        DeathBroadcast death = chat == null ? null : chat.memorial;
         if (death == null && active != null && elapsedMs() < durationMs && overlay.getBounds().contains(mouse.getX(), mouse.getY()))
         {
             death = active;
@@ -363,6 +400,21 @@ public final class DeathCannonPlugin extends Plugin
         final String player = death.player;
         client.createMenuEntry(-1).setOption("Lookup").setTarget("<col=ffffff>" + player)
             .setType(MenuAction.RUNELITE).onClick(entry -> openHiscores(player));
+    }
+
+    @Subscribe
+    public synchronized void onPostMenuSort(PostMenuSort event)
+    {
+        if (audio == null || !killCam.hasRecentReplays() || client.getGameState() != GameState.LOGGED_IN)
+        {
+            return;
+        }
+        Point mouse = client.getMouseCanvasPosition();
+        ChatDeath chat = memorialAt(mouse.getX(), mouse.getY());
+        if (chat != null && chat.canMatchClip(monotonicMs()))
+        {
+            killCam.addChatReplayMenu(chat.memorial.player, chat.announcedAt);
+        }
     }
 
     private void openHiscores(String player)
@@ -422,7 +474,7 @@ public final class DeathCannonPlugin extends Plugin
                 DeathBroadcast test = DeathBroadcast.parse(line).withClanmate(true)
                     .withSighting(captureSighting(local), false);
                 test.topSkill = TopSkill.fromLocalPlayer(client);
-                rememberReplay(line, test);
+                rememberReplay(line, test, 0);
                 client.addChatMessage(ChatMessageType.CONSOLE, "", line, null);
                 long now = monotonicMs();
                 boolean clanFirst = !mode.equals("main-first");
@@ -624,6 +676,14 @@ public final class DeathCannonPlugin extends Plugin
     {
         if (audio == null) { return; }
         long now = monotonicMs();
+        if (now >= nextReplayCleanup)
+        {
+            replays.values().removeIf(entry -> entry.expiresAt <= now);
+            router.expire(now);
+            testRouter.expire(now);
+            pending.removeIf(DeathCannonPlugin::expired);
+            nextReplayCleanup = now + 1000;
+        }
         if (testMain != null && now >= testMainDue)
         {
             if (testRouter.offer(testMain, false, now)) { showTest(testMain); }
@@ -650,7 +710,7 @@ public final class DeathCannonPlugin extends Plugin
                 pending.clear();
                 router.clear();
                 testRouter.clear();
-        testMain = null;
+                testMain = null;
                 portraitRequests.clear();
                 seedPortraits = true;
                 active = null;
@@ -662,12 +722,13 @@ public final class DeathCannonPlugin extends Plugin
 
     private void playNext()
     {
-        if (active != null && elapsedMs() < durationMs)
+        if (active != null && !expired(active) && elapsedMs() < durationMs)
         {
             return;
         }
 
         DeathBroadcast next = pending.poll();
+        while (next != null && expired(next)) { next = pending.poll(); }
         if (next != null)
         {
             int popupSeconds = Math.max(1, Math.min(15, config.popupSeconds()));
@@ -676,6 +737,11 @@ public final class DeathCannonPlugin extends Plugin
             playMemorialSounds(popupSeconds);
         }
         active = next;
+    }
+
+    private static boolean expired(DeathBroadcast memorial)
+    {
+        return System.nanoTime() - memorial.createdAt >= TimeUnit.MILLISECONDS.toNanos(KillCamRuntime.RETENTION_MS);
     }
 
     private void playMemorialSounds(int popupSeconds)

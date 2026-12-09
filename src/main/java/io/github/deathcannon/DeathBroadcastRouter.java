@@ -16,7 +16,7 @@ final class DeathBroadcastRouter
 
     boolean offer(DeathBroadcast death, boolean clan, long now)
     {
-        delivered.entrySet().removeIf(e -> now - e.getValue() >= 600_000);
+        expire(now);
         String key = death.player.replace('_', ' ').toLowerCase(Locale.ROOT);
         if (delivered.containsKey(key)) { return false; }
         if (clan)
@@ -28,6 +28,11 @@ final class DeathBroadcastRouter
         waiting.remove(key);
         mark(key, now);
         return true;
+    }
+
+    void expire(long now)
+    {
+        delivered.entrySet().removeIf(e -> now - e.getValue() >= 600_000);
     }
 
     List<DeathBroadcast> drain(long now)

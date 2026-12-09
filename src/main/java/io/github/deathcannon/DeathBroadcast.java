@@ -23,6 +23,7 @@ final class DeathBroadcast
     final String cause;
     final boolean lastSeen;
     final boolean clanmate;
+    final long createdAt = System.nanoTime();
     final PlayerSighting sighting;
     volatile TopSkill topSkill;
 
