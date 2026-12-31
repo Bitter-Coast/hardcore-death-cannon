@@ -1,6 +1,6 @@
 # Hardcore Death Cannon
 
-When RuneLite receives a Hardcore Worlds death broadcast above your total-level threshold, it plays the cannon blast and a soft descending memorial cue. The full memorial uses the Clue Scroll parchment from the game cache by default. Qualifying announcements play in order.
+When RuneLite receives a Hardcore Worlds death broadcast above your total-level threshold, it plays the cannon blast and the original memorial cue. Players ranked 1-10 on the local list get a softer descending cue instead. A custom memorial sound ID overrides both built-in cues. The full memorial uses the Clue Scroll parchment from the game cache by default. Qualifying announcements play in order.
 
 ## Run locally
 
@@ -41,7 +41,7 @@ The plugin reacts to broadcasts that Jagex sends to your client. It compares the
 
 ### Local top ten
 
-Run `::deathcannon top` for a fictional #5 preview on any world. For real broadcasts, optionally create `.runelite/plugin-data/hardcore-death-cannon/top10.txt` with one player name per line in overall rank order. Line 1 means #1, line 10 means #10. Leave unknown positions blank. Duplicate names are ignored. Reload the plugin after editing. This is a manual snapshot that can go stale. Missing names never receive a rank. Ranks 1â€“10 appear on a separate gold ribbon above the full memorial. The compact gravestone omits the banner.
+Run `::deathcannon top` for a fictional #5 preview on any world. For real broadcasts, optionally create `.runelite/plugin-data/hardcore-death-cannon/top10.txt` with one player name per line in overall rank order. Line 1 means #1, line 10 means #10. Leave unknown positions blank. Duplicate names are ignored. Reload the plugin after editing. This is a manual snapshot that can go stale. Missing names never receive a rank. Ranks 1-10 appear on a separate gold ribbon above the full memorial. The compact gravestone omits the banner.
 
 ### Portraits
 

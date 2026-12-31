@@ -31,6 +31,11 @@ final class DeathBroadcast
     volatile BufferedImage emblem;
     boolean mapRequested;
 
+    boolean isTopTen()
+    {
+        return rank >= 1 && rank <= 10;
+    }
+
     boolean wilderness()
     {
         return "Wilderness".equalsIgnoreCase(region);

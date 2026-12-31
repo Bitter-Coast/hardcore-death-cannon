@@ -55,7 +55,7 @@ public interface DeathCannonConfig extends Config
     }
 
     @ConfigItem(keyName = "memorialMusic", name = "Memorial music",
-        description = "Play the memorial cue when a memorial starts.", position = 6)
+        description = "Play the original memorial cue, or the softer cue for top-ten players. A custom sound ID overrides both.", position = 6)
     default boolean memorialMusic()
     {
         return true;

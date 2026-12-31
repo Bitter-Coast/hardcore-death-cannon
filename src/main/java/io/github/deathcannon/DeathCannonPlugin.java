@@ -886,7 +886,7 @@ public final class DeathCannonPlugin extends Plugin
             startedAt = System.nanoTime();
             overlay.prepareBackground();
             prepareEmblem(next);
-            playMemorialSounds(popupSeconds);
+            playMemorialSounds(popupSeconds, next.isTopTen());
         }
         playback = next == null || config.compactPopup() ? null : new CombatPlayback(next, (int) durationMs);
         active = next;
@@ -895,7 +895,7 @@ public final class DeathCannonPlugin extends Plugin
         rebuildPortrait(next);
     }
 
-    private void playMemorialSounds(int popupSeconds)
+    private void playMemorialSounds(int popupSeconds, boolean topTen)
     {
         int volume = Math.min(100, config.volume());
         if (volume <= 0)
@@ -905,7 +905,8 @@ public final class DeathCannonPlugin extends Plugin
         int fallbackVolume = Math.max(1, volume * 127 / 100);
         int cannon = config.cannonSoundId();
         int memorial = config.memorialSoundId();
-        audio.play(volume, config.cannonSound() && cannon < 0, config.memorialMusic() && memorial < 0, popupSeconds);
+        audio.play(volume, config.cannonSound() && cannon < 0,
+            config.memorialMusic() && memorial < 0, topTen, popupSeconds);
         if (config.cannonSound() && cannon >= 0)
         {
             client.playSoundEffect(cannon, fallbackVolume);

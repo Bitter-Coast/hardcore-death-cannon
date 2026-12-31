@@ -119,9 +119,23 @@ public final class DeathBroadcastRegression
         check(ranks.get("alpha") == 0, "ambiguous rank suppressed");
         check(ranks.get("tenth") == 10 && !ranks.containsKey("eleventh"), "top ten only");
         check(DeathBroadcast.parse("Test User(999) was killed by a 4 damage hit.").killer == null, "anonymous hit");
-        byte[] wav = CannonAudio.encodeWave(CannonAudio.synthesize(true, true), 45, 1);
+        CannonAudio cues = new CannonAudio(null);
+        var preview = DeathBroadcast.preview("Example", 1357);
+        short[] original = cues.samples(true, true, preview.isTopTen());
+        preview.rank = 1;
+        short[] ranked = cues.samples(true, true, preview.isTopTen());
+        check(!java.util.Arrays.equals(original, ranked), "top player gets a different memorial");
+        preview.rank = 10;
+        check(cues.samples(true, true, preview.isTopTen()) == ranked, "rank ten shares the top cue");
+        preview.rank = 11;
+        check(cues.samples(true, true, preview.isTopTen()) == original, "ordinary cue restored after top ten");
+        check(cues.samples(true, false, true) == cues.samples(true, false, false), "same cannon across ranks");
+        check(cues.samples(false, true, true)[6000] != 0 && cues.samples(false, true, false)[6000] == 0,
+            "music without cannon keeps the earlier onset exclusive to top ten");
+        cues.close();
+        byte[] wav = CannonAudio.encodeWave(original, 45, 1);
         check(wav.length == 44144 && wav[wav.length - 1] == 0 && wav[wav.length - 2] == 0, "short cue fades");
-        for (short sample : CannonAudio.synthesize(false, false))
+        for (short sample : CannonAudio.synthesize(false, false, false))
         {
             if (sample != 0) { throw new AssertionError("mute"); }
         }

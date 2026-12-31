@@ -222,7 +222,7 @@ final class DeathCannonOverlay extends Overlay
 
         Caption(DeathBroadcast death)
         {
-            rankTitle = death.rank >= 1 && death.rank <= 10 ? "Top 10  \u00b7  #" + death.rank + " Overall" : null;
+            rankTitle = death.isTopTen() ? "Top 10  \u00b7  #" + death.rank + " Overall" : null;
             String damage = death.damage + " damage";
             String killer = death.killer == null ? death.region : DeathBroadcast.plainText(death.killer);
             String full = killer == null ? damage + " hit" : killer + " (" + damage + ")";

@@ -92,7 +92,7 @@ final class MemorialPreview
             g.dispose();
             ImageIO.write(sheet, "png", dir.resolve("cards-" + w + ".png").toFile());
         }
-        Files.write(dir.resolve("memorial.wav"), CannonAudio.encodeWave(CannonAudio.synthesize(true, true), 45, 5));
+        Files.write(dir.resolve("memorial.wav"), CannonAudio.encodeWave(CannonAudio.synthesize(true, true, false), 45, 5));
     }
 
     private static BufferedImage cached(WikiPortraits wiki, String npc)
