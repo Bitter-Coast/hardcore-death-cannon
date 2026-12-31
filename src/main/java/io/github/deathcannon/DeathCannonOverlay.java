@@ -361,7 +361,7 @@ final class DeathCannonOverlay extends Overlay
             divider(g, 192 + extra);
             PlayerSighting seen = death.sighting;
             String date = LAST_SEEN_DATE.format(seen.time.atZone(ZoneId.systemDefault()));
-            FONT.draw(g, text, "Last seen  \u00b7  " + date, CENTER, 214 + extra, BODY, CAPTION_WIDTH, true);
+            FONT.draw(g, text, "Seen  \u00b7  " + date, CENTER, 214 + extra, BODY, CAPTION_WIDTH, true);
             FONT.draw(g, text, seen.displayLocation(), CENTER, 235 + extra, BODY, CAPTION_WIDTH, true);
         }
     }
