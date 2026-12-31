@@ -26,6 +26,7 @@ final class DeathCannonOverlay extends Overlay
 {
     private static final int WIDTH = 320;
     private static final int HEIGHT = 204;
+    private static final int BANNER_HEIGHT = 36;
     private static final int FOOTER = 48;
     private static final int COMPACT_SIZE = 128;
     private static final Color INK = new Color(35, 24, 13);
@@ -42,6 +43,7 @@ final class DeathCannonOverlay extends Overlay
     private static final double NAME = BODY * (1 + Math.sqrt(5)) / 2;
     private static final DateTimeFormatter LAST_SEEN_DATE = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
     private static final BufferedImage SCROLL = load("memorial-scroll.png");
+    private static final BufferedImage RIBBON = goldRibbon();
     private static final BufferedImage SWORDS = crossedSwords();
     private static final int GRAVESTONE_SPRITE = 8920;
     private static final BufferedImage TOTAL = load("skills/overall.png");
@@ -198,9 +200,11 @@ final class DeathCannonOverlay extends Overlay
         final String first;
         final String second;
         final int contentHeight;
+        final String rankTitle;
 
         Caption(DeathBroadcast death)
         {
+            rankTitle = death.rank >= 1 && death.rank <= 10 ? "Top 10  \u00b7  #" + death.rank + " Overall" : null;
             String damage = death.damage + " damage";
             String killer = death.killer == null ? null : DeathBroadcast.plainText(death.killer);
             String full = killer == null ? damage + " hit" : killer + " (" + damage + ")";
@@ -212,7 +216,8 @@ final class DeathCannonOverlay extends Overlay
 
         int height(ScrollArt paper)
         {
-            return paper == null ? contentHeight : paper.height(contentHeight);
+            int sheet = paper == null ? contentHeight : paper.height(contentHeight);
+            return rankTitle == null ? sheet : sheet + BANNER_HEIGHT;
         }
     }
 
@@ -243,17 +248,24 @@ final class DeathCannonOverlay extends Overlay
         {
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
             g.scale((double) width / WIDTH, (double) height / baseHeight);
-            boolean ranked = death.rank > 0 && death.rank <= 10;
+            if (caption.rankTitle != null)
+            {
+                g.drawImage(RIBBON, 0, 0, null);
+                FONT.draw(g, INK, caption.rankTitle, CENTER + 1, 24, TITLE, 242, true);
+                FONT.draw(g, WHITE, caption.rankTitle, CENTER, 23, TITLE, 242, true);
+                g.translate(0, BANNER_HEIGHT);
+                baseHeight -= BANNER_HEIGHT;
+            }
             boolean dark = paper == null ? frame.ready() : paper.style.dark;
             Color text = dark ? new Color(255, 220, 147) : INK;
             if (paper != null) { paper.draw(g, baseHeight); }
-            else if (dark) { frame.draw(g, baseHeight, ranked); }
+            else if (dark) { frame.draw(g, baseHeight); }
             else { g.drawImage(SCROLL, 0, 0, WIDTH, baseHeight, null); }
             if (paper != null)
             {
                 paper.positionContent(g, baseHeight, caption.contentHeight);
             }
-            drawHeading(g, death, grave, ranked, dark);
+            drawHeading(g, death, grave, dark);
             drawScene(g, death);
             drawDetails(g, death, text);
             drawCaption(g, death, caption, text);
@@ -265,15 +277,39 @@ final class DeathCannonOverlay extends Overlay
         return card;
     }
 
-    private static void drawHeading(Graphics2D g, DeathBroadcast death, BufferedImage grave, boolean ranked, boolean dark)
+    // Baked once at logical size. Mirror the notched ends around the centre of the card.
+    private static BufferedImage goldRibbon()
     {
-        if (ranked)
+        BufferedImage ribbon = new BufferedImage(WIDTH, BANNER_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = ribbon.createGraphics();
+        try
         {
-            String title = "Top 10  \u00b7  #" + death.rank + " Overall";
-            if (dark) { FONT.draw(g, Color.BLACK, title, CENTER + 1, 33, TITLE, 198, true); }
-            FONT.draw(g, dark ? new Color(255, 220, 76) : RED, title, CENTER, 32, TITLE, 198, true);
+            for (int side = 0; side < 2; side++)
+            {
+                g.setColor(new Color(65, 40, 12));
+                g.fillPolygon(new int[]{21, 28, 160, 160, 27, 21, 25},
+                    new int[]{2, 0, 0, 33, 33, 31, 16}, 7);
+                g.setColor(new Color(203, 157, 53));
+                g.fillPolygon(new int[]{23, 29, 160, 160, 29, 23, 27},
+                    new int[]{3, 1, 1, 31, 31, 30, 16}, 7);
+                g.setColor(new Color(248, 204, 94));
+                g.fillRect(29, 1, 131, 2);
+                g.setColor(new Color(152, 103, 27));
+                g.fillRect(29, 29, 131, 2);
+                g.translate(WIDTH, 0);
+                g.scale(-1, 1);
+            }
         }
-        else if (grave != null)
+        finally
+        {
+            g.dispose();
+        }
+        return ribbon;
+    }
+
+    private static void drawHeading(Graphics2D g, DeathBroadcast death, BufferedImage grave, boolean dark)
+    {
+        if (grave != null)
         {
             drawContained(g, grave, CENTER - 16, 11, 32, 32);
         }

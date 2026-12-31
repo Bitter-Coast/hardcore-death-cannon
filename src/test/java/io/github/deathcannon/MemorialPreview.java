@@ -64,18 +64,30 @@ final class MemorialPreview
                     throw new AssertionError("Long killer name must reserve one extra line");
                 }
             }
-            BufferedImage sheet = new BufferedImage(2 * w + 48, 3 * h / 2 + 48, BufferedImage.TYPE_INT_RGB);
+            for (int rank : new int[]{0, 1, 10, 11})
+            {
+                var demo = DeathBroadcast.preview("Example", 1357);
+                demo.rank = rank;
+                var card = DeathCannonOverlay.renderCard(demo, grave, w, frame);
+                boolean banner = rank == 1 || rank == 10;
+                if (card.getHeight() != Math.round(h * (banner ? 240 : 204) / 320f)
+                    || (banner && (card.getRGB(w / 2, 3) >>> 24) == 0))
+                {
+                    throw new AssertionError("Unexpected banner for rank " + rank);
+                }
+            }
+            BufferedImage sheet = new BufferedImage(2 * w + 48, 8 * h / 5 + 48, BufferedImage.TYPE_INT_RGB);
             Graphics2D g = sheet.createGraphics();
             g.setColor(new Color(42, 38, 34));
             g.fillRect(0, 0, sheet.getWidth(), sheet.getHeight());
             for (int i = 0; i < cases.length; i++)
             {
                 BufferedImage card = DeathCannonOverlay.renderCard(cases[i], grave, w, frame);
-                if (card.getWidth() != w || card.getHeight() != Math.round(h * (i == 0 ? 252 : 204) / 320f))
+                if (card.getWidth() != w || card.getHeight() != Math.round(h * (i == 0 ? 288 : 204) / 320f))
                 {
                     throw new AssertionError("card size");
                 }
-                g.drawImage(card, 16 + (i % 2) * (w + 16), 16 + (i / 2) * (h * 4 / 5 + 16), null);
+                g.drawImage(card, 16 + (i % 2) * (w + 16), 16 + (i / 2) * (h * 9 / 10 + 16), null);
             }
             g.dispose();
             ImageIO.write(sheet, "png", dir.resolve("cards-" + w + ".png").toFile());

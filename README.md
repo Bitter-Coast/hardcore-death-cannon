@@ -39,7 +39,7 @@ The plugin reacts to broadcasts that Jagex sends to your client. It compares the
 
 ### Local top ten
 
-Run `::deathcannon top` for a fictional #5 preview on any world. For real broadcasts, optionally create `.runelite/plugin-data/hardcore-death-cannon/top10.txt` with one player name per line in overall rank order. Line 1 means #1, line 10 means #10. Leave unknown positions blank. Duplicate names are ignored. Reload the plugin after editing. This is a manual snapshot that can go stale. Missing names never receive a rank. The compact gravestone omits the banner.
+Run `::deathcannon top` for a fictional #5 preview on any world. For real broadcasts, optionally create `.runelite/plugin-data/hardcore-death-cannon/top10.txt` with one player name per line in overall rank order. Line 1 means #1, line 10 means #10. Leave unknown positions blank. Duplicate names are ignored. Reload the plugin after editing. This is a manual snapshot that can go stale. Missing names never receive a rank. Ranks 1–10 appear on a separate gold ribbon above the full memorial. The compact gravestone omits the banner.
 
 ### Portraits
 

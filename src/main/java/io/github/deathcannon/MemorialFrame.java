@@ -9,10 +9,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.runelite.client.game.SpriteManager;
 
-/** Native dialog texture, iron rivets, swords and rank stars from the game sprite index. */
+/** Native dialog texture, iron rivets and swords from the game sprite index. */
 final class MemorialFrame
 {
-    static final int[] IDS = {297, 301, 302, 310, 311, 312, 313, 314, 315, 445, 7530};
+    static final int[] IDS = {297, 301, 302, 310, 311, 312, 313, 314, 315};
     private static final List<Integer> IRON = List.of(310, 311, 312, 313, 314, 315);
     private final Map<Integer, BufferedImage> sprites = new ConcurrentHashMap<>();
 
@@ -38,21 +38,10 @@ final class MemorialFrame
         g.fillRect(x, y, w, h);
     }
 
-    void draw(Graphics2D g, int height, boolean ranked)
+    void draw(Graphics2D g, int height)
     {
         tile(g, 297, 3, 3, 314, height - 6);
-        if (ranked)
-        {
-            tile(g, 445, 5, 5, 310, 40);
-            tile(g, 314, 5, 43, 310, 6);
-            BufferedImage star = sprites.get(7530);
-            if (star != null)
-            {
-                g.drawImage(star, 39, 19, null);
-                g.drawImage(star, 269, 19, null);
-            }
-        }
-        else if (sprites.containsKey(301) && sprites.containsKey(302))
+        if (sprites.containsKey(301) && sprites.containsKey(302))
         {
             g.drawImage(sprites.get(301), 73, 22, null);
             g.drawImage(sprites.get(302), 190, 22, null);
