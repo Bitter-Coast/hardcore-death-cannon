@@ -10,7 +10,9 @@ final class DeathBroadcast
 {
     private static final String PLAYER_AND_LEVEL =
         "([a-z0-9 _-]{1,12})\\s*\\(((?:\\d{1,4}|\\d,\\d{3})|\\d(?:\\.\\d{1,3})?k)\\)";
-    private static final String HIT = "(?:a|an) ([\\d,]+) damage hit\\b.*";
+    private static final String HIT = "(?:a|an) ([\\d,]+) damage hit\\b(.*)";
+    private static final Pattern LOCATION = Pattern.compile(
+        " in (?:the )?([\\p{L}0-9 '\\-]{1,60})[.!]?", Pattern.CASE_INSENSITIVE);
     private static final Pattern NAMED_KILLER = Pattern.compile(
         "(.+?) killed " + PLAYER_AND_LEVEL + " with " + HIT, Pattern.CASE_INSENSITIVE);
     private static final Pattern UNNAMED_KILLER = Pattern.compile(
@@ -25,6 +27,20 @@ final class DeathBroadcast
     final int level;
     final String killer;
     final String damage;
+    final String region;
+    volatile BufferedImage emblem;
+    boolean mapRequested;
+
+    boolean wilderness()
+    {
+        return "Wilderness".equalsIgnoreCase(region);
+    }
+
+    boolean explicitPlayerKill()
+    {
+        return "A player".equalsIgnoreCase(killer) || "Another player".equalsIgnoreCase(killer);
+    }
+
     boolean prepared;
     int rank;
     volatile BufferedImage killerPortrait;
@@ -38,7 +54,7 @@ final class DeathBroadcast
     {
         if (npcPortrait != null) { return npcPortrait; }
         if (scenePortrait != null) { return scenePortrait; }
-        return killerPortrait;
+        return killerPortrait != null ? killerPortrait : emblem;
     }
 
     volatile int hitAge = -1;
@@ -54,13 +70,14 @@ final class DeathBroadcast
     final PlayerSighting sighting;
     TopSkill topSkill;
 
-    private DeathBroadcast(String player, String levelText, int level, String killer, String damage, PlayerSighting sighting, boolean lastSeen, boolean clanmate)
+    private DeathBroadcast(String player, String levelText, int level, String killer, String damage, String region, PlayerSighting sighting, boolean lastSeen, boolean clanmate)
     {
         this.player = player;
         this.levelText = levelText;
         this.level = level;
         this.killer = killer;
         this.damage = damage;
+        this.region = region;
         this.lastSeen = lastSeen;
         this.clanmate = clanmate;
         this.sighting = sighting;
@@ -68,17 +85,17 @@ final class DeathBroadcast
 
     DeathBroadcast withSighting(PlayerSighting sighting, boolean lastSeen)
     {
-        return sighting == null ? this : new DeathBroadcast(player, levelText, level, killer, damage, sighting, lastSeen, clanmate);
+        return sighting == null ? this : new DeathBroadcast(player, levelText, level, killer, damage, region, sighting, lastSeen, clanmate);
     }
 
     DeathBroadcast withClanmate(boolean clanmate)
     {
-        return clanmate ? new DeathBroadcast(player, levelText, level, killer, damage, sighting, lastSeen, true) : this;
+        return clanmate ? new DeathBroadcast(player, levelText, level, killer, damage, region, sighting, lastSeen, true) : this;
     }
 
     static DeathBroadcast preview(String name, int level)
     {
-        return new DeathBroadcast(name, Integer.toString(level), level, "Goblin", "12", null, false, false);
+        return new DeathBroadcast(name, Integer.toString(level), level, "Goblin", "12", null, null, false, false);
     }
 
     static DeathBroadcast parse(String message)
@@ -100,12 +117,14 @@ final class DeathBroadcast
         String player = match.group(victim).trim();
         String display = match.group(victim + 1).toLowerCase(Locale.ROOT);
         String damage = match.group(victim + 2);
+        Matcher location = LOCATION.matcher(match.group(victim + 3));
+        String region = location.matches() ? location.group(1).trim() : null;
         String killer = named ? match.group(1).trim() : null;
         int level = display.endsWith("k")
             ? new BigDecimal(display.substring(0, display.length() - 1)).movePointRight(3).intValueExact()
             : Integer.parseInt(display.replace(",", ""));
         return player.isEmpty() || level <= 0 || level > 2376
-            ? null : new DeathBroadcast(player, display, level, killer, damage, null, false, false);
+            ? null : new DeathBroadcast(player, display, level, killer, damage, region, null, false, false);
     }
 
     static String plainText(String message)

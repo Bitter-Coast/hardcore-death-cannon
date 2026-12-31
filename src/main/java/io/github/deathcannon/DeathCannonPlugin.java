@@ -349,7 +349,7 @@ public final class DeathCannonPlugin extends Plugin
 
     private void prepareKiller(DeathBroadcast death, Player local)
     {
-        if (death.killer == null || config.compactPopup()) { return; }
+        if (death.killer == null || death.explicitPlayerKill() || config.compactPopup()) { return; }
         npcNames.request(death, config.wikiImages() ? wiki : null);
         if (local == null || local.getWorldView() == null) { return; }
         // A broadcast gives a name, not an NPC id. Only use an exact local match.
@@ -705,11 +705,23 @@ public final class DeathCannonPlugin extends Plugin
     @Subscribe
     public synchronized void onGameTick(GameTick event)
     {
-        if (active != null) { overlay.prepareBackground(); }
+        if (active != null)
+        {
+            overlay.prepareBackground();
+            prepareEmblem(active);
+        }
 
         if ((sightingVersion > savedVersion.get() || equipment.dirty()) && System.nanoTime() - lastSaveAttempt >= SAVE_INTERVAL)
         {
             saveSightings();
+        }
+    }
+
+    private void prepareEmblem(DeathBroadcast death)
+    {
+        if (!config.compactPopup() && death.npcId < 0 && death.sceneNpcId < 0 && !npcNames.resolving(death))
+        {
+            overlay.prepareEmblem(death, npcNames.likelyPlayerKill(death), executor);
         }
     }
 
@@ -873,6 +885,7 @@ public final class DeathCannonPlugin extends Plugin
             durationMs = TimeUnit.SECONDS.toMillis(popupSeconds);
             startedAt = System.nanoTime();
             overlay.prepareBackground();
+            prepareEmblem(next);
             playMemorialSounds(popupSeconds);
         }
         playback = next == null || config.compactPopup() ? null : new CombatPlayback(next, (int) durationMs);

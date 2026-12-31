@@ -28,7 +28,9 @@ Turn on **Compact gravestone** to show the player name, total level, and any cla
 
 Memorials mark players on your own clan roster as **Clanmate**. Turn on **Clan only** to limit announcements and replays to clanmates. The same total-level threshold applies.
 
-The full memorial shows the killer and final hit when the broadcast names the killer, or the final hit alone otherwise. Click the original death broadcast in chat to replay the memorial using your current settings. Replay entries are kept for the latest 100 qualifying broadcast texts during the current plugin session.
+The full memorial shows the killer and final hit. If no killer is named, the caption uses the broadcast region when available. With no matching combat NPC, the left side can show a circular crop of the local world map centered on the region label. This is not the exact death tile or the location in the Seen footer. Unknown locations without a named killer use a gravestone.
+
+A white skull represents a Wilderness death with no identified attacker. A red skull indicates an explicit player kill or a likely PK inferred from a player-shaped name in the Wilderness after the local combat NPC search finishes without a match. The broadcast does not always distinguish players from NPCs, so this inference can be wrong. A matching combat NPC takes priority. Click the original death broadcast in chat to replay the memorial using your current settings. Replay entries are kept for the latest 100 qualifying broadcast texts during the current plugin session.
 
 For a Jagex Account, open **Jagex Account** in the RuneLite sidebar, click **Add Jagex Account**, and complete sign-in in the window that opens. Select your character in the sidebar, then click **Play Now**. [RuneLite developer sign-in guide](https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts)
 
@@ -39,7 +41,7 @@ The plugin reacts to broadcasts that Jagex sends to your client. It compares the
 
 ### Local top ten
 
-Run `::deathcannon top` for a fictional #5 preview on any world. For real broadcasts, optionally create `.runelite/plugin-data/hardcore-death-cannon/top10.txt` with one player name per line in overall rank order. Line 1 means #1, line 10 means #10. Leave unknown positions blank. Duplicate names are ignored. Reload the plugin after editing. This is a manual snapshot that can go stale. Missing names never receive a rank. Ranks 1–10 appear on a separate gold ribbon above the full memorial. The compact gravestone omits the banner.
+Run `::deathcannon top` for a fictional #5 preview on any world. For real broadcasts, optionally create `.runelite/plugin-data/hardcore-death-cannon/top10.txt` with one player name per line in overall rank order. Line 1 means #1, line 10 means #10. Leave unknown positions blank. Duplicate names are ignored. Reload the plugin after editing. This is a manual snapshot that can go stale. Missing names never receive a rank. Ranks 1â€“10 appear on a separate gold ribbon above the full memorial. The compact gravestone omits the banner.
 
 ### Portraits
 

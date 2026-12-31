@@ -71,6 +71,13 @@ final class WikiChecks
             Client client = definitions();
             for (int i = 0; i < 10 && death.npcId < 0; i++) { names.tick(client, wiki); }
             assert death.npcId == 7709;
+            var pk = DeathBroadcast.parse("Test Ranger killed Test(900) with a 10 damage hit in the Wilderness.");
+            var npc = DeathBroadcast.parse("Rocky support killed Test(900) with a 10 damage hit in the Wilderness.");
+            names.request(pk, wiki);
+            names.request(npc, wiki);
+            for (int i = 0; i < 10 && names.pending(); i++) { names.tick(client, wiki); }
+            assert names.likelyPlayerKill(pk);
+            assert !names.likelyPlayerKill(npc);
             for (int i = 0; i < 300 && death.killerPortrait == null; i++) { Thread.sleep(10); }
             assert death.killerPortrait != null;
             assert wiki.style("Rocky support") == WikiStyle.MAGIC;

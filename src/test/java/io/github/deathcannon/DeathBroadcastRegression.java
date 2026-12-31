@@ -29,6 +29,23 @@ public final class DeathBroadcastRegression
         check(DeathBroadcast.parse("[Hard Homies] " + line).killer.equals(death.killer), "clan prefix");
         check(DeathBroadcast.parse("Goblin killed Test User (1.2k) with an 11 damage hit.").level == 1200, "compact total");
         check(DeathBroadcast.parse("Test User(999) was killed by a 4 damage hit.") != null, "unnamed killer");
+        check("Misthalin".equals(death.withClanmate(true).region), "clan retains the death region");
+        var wild = DeathBroadcast.parse("Test User(999) was killed by a 4 damage hit in the Wilderness.");
+        var names = new NpcNames();
+        check(wild.wilderness() && !names.likelyPlayerKill(wild), "Wilderness alone is not a PK");
+        var player = DeathBroadcast.parse("Test Ranger killed Test User(999) with a 53 damage hit in Wilderness.");
+        check(!names.likelyPlayerKill(player), "pending NPC search cannot imply PK");
+        check(names.likelyPlayerKill(DeathBroadcast.parse("A player killed Test User(999) with a 53 damage hit.")),
+            "explicit player kill");
+        var desert = DeathBroadcast.parse("Test User(999) was killed by an 11 damage hit in <col=aaaaaa>the Kharidian Desert</col>.");
+        check("Kharidian Desert".equals(desert.region), "multi-word region");
+        check(WorldMapLabels.surface("misthalin").getX() == 3217 && WorldMapLabels.surface(desert.region).getY() == 2930,
+            "surface centers");
+        check(WorldMapLabels.surface("Nowhere") == null && WorldMapLabels.surface(null) == null, "unmapped region");
+        var atlas = new java.awt.image.BufferedImage(768, 544, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        atlas.setRGB(564, 225, 0xabcdef);
+        var badge = RegionMap.badge(atlas, WorldMapLabels.surface("Misthalin"));
+        check(badge.getRGB(32, 32) == 0xffabcdef && badge.getRGB(0, 0) == 0, "north-up crop and transparent corners");
         check(DeathBroadcast.parse(null) == null, "null chat");
         check(DeathCannonPlugin.matchesKiller("Rocky support", "<col=00ffff>Rocky support</col>"), "tagged NPC");
         check(!DeathCannonPlugin.matchesKiller("Rocky support", null), "missing NPC name");

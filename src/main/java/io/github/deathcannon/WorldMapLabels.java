@@ -17,6 +17,20 @@ final class WorldMapLabels
     {
     }
 
+    static WorldPoint surface(String region)
+    {
+        if (region == null) { return null; }
+        for (Label label : LABELS)
+        {
+            if (label.plane == 0 && label.x >= 960 && label.x < 4032 && label.y >= 2048 && label.y < 4224
+                && (label.name.equalsIgnoreCase(region) || label.name.equalsIgnoreCase("Kingdom of " + region)))
+            {
+                return new WorldPoint(label.x, label.y, 0);
+            }
+        }
+        return null;
+    }
+
     static String nearest(WorldPoint tile)
     {
         if (tile == null)

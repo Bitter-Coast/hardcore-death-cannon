@@ -69,6 +69,24 @@ final class DeathCannonOverlay extends Overlay
     private volatile ScrollArt art;
     private ScrollArt drawnArt;
 
+    private final RegionMap maps = new RegionMap();
+
+    void prepareEmblem(DeathBroadcast death, boolean pk, java.util.concurrent.Executor executor)
+    {
+        if (death.emblem != null) { return; }
+        if (pk || death.wilderness())
+        {
+            int id = pk ? net.runelite.api.SpriteID.FIGHT_PITS_WINNER_SKULL_RED : net.runelite.api.SpriteID.PLAYER_KILLER_SKULL;
+            sprites.getSpriteAsync(id, 0, image -> death.emblem = image);
+        }
+        else
+        {
+            var center = WorldMapLabels.surface(death.region);
+            if (center != null) { maps.request(client, executor, center, death); }
+            else if (death.killer == null) { death.emblem = grave; }
+        }
+    }
+
     void prepareBackground()
     {
         MemorialBackground choice = config.background();
@@ -206,7 +224,7 @@ final class DeathCannonOverlay extends Overlay
         {
             rankTitle = death.rank >= 1 && death.rank <= 10 ? "Top 10  \u00b7  #" + death.rank + " Overall" : null;
             String damage = death.damage + " damage";
-            String killer = death.killer == null ? null : DeathBroadcast.plainText(death.killer);
+            String killer = death.killer == null ? death.region : DeathBroadcast.plainText(death.killer);
             String full = killer == null ? damage + " hit" : killer + " (" + damage + ")";
             boolean split = killer != null && FONT.width(full) * BODY > CAPTION_WIDTH;
             first = split ? killer : full;
@@ -323,7 +341,12 @@ final class DeathCannonOverlay extends Overlay
     {
         int attacker = CENTER - ACTOR_OFFSET + death.lunge;
         BufferedImage killer = death.killerImage();
-        if (killer == null && death.killer != null)
+        if (killer != null && killer == death.emblem)
+        {
+            int size = killer.getWidth() == RegionMap.SIZE ? 60 : 46;
+            drawContained(g, killer, CENTER - ACTOR_OFFSET - size / 2, 100 - size / 2, size, size);
+        }
+        else if (killer == null && death.killer != null)
         {
             drawContained(g, SWORDS, attacker - 22, 79, 44, 44);
         }

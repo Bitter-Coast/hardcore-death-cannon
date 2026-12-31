@@ -40,6 +40,15 @@ final class NpcNames
         return death.sceneNpcId < 0 && death.npcId < 0 && waiting.contains(death);
     }
 
+    boolean likelyPlayerKill(DeathBroadcast death)
+    {
+        // A named Wilderness killer can be a player. Never infer this from a partial NPC scan.
+        return death.explicitPlayerKill() || (death.wilderness() && death.killer != null
+            && death.sceneNpcId < 0 && death.npcId < 0 && ids != null && cursor == ids.length
+            && !known.containsKey(death.killer.toLowerCase(Locale.ROOT))
+            && death.killer.matches("[a-zA-Z0-9 _-]{1,12}"));
+    }
+
     boolean pending() { return !waiting.isEmpty(); }
 
     void tick(Client client, WikiPortraits wiki)
