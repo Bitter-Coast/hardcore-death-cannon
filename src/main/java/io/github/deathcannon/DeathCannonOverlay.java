@@ -40,8 +40,7 @@ final class DeathCannonOverlay extends Overlay
     private static final double BODY = 1.25;
     private static final double TITLE = 1.5;
     private static final double NAME = BODY * (1 + Math.sqrt(5)) / 2;
-    private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter LAST_SEEN_DATE = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
     private static final BufferedImage SCROLL = load("memorial-scroll.png");
     private static final BufferedImage SWORDS = crossedSwords();
     private static final int GRAVESTONE_SPRITE = 8920;
@@ -256,8 +255,8 @@ final class DeathCannonOverlay extends Overlay
             }
             drawHeading(g, death, grave, ranked, dark);
             drawScene(g, death);
-            drawDetails(g, death, dark, text);
-            drawCaption(g, death, caption, text, width);
+            drawDetails(g, death, text);
+            drawCaption(g, death, caption, text);
         }
         finally
         {
@@ -302,17 +301,16 @@ final class DeathCannonOverlay extends Overlay
         drawHit(g, death.damage, death.hitAge);
     }
 
-    private static void drawDetails(Graphics2D g, DeathBroadcast death, boolean dark, Color text)
+    private static void drawDetails(Graphics2D g, DeathBroadcast death, Color text)
     {
         int nameWidth = 144;
-        int baseline = death.clanmate ? 92 : 84;
+        int baseline = death.clanmate ? 99 : 93;
         FONT.draw(g, INK, death.player, CENTER, baseline + 2, NAME, nameWidth, true);
         FONT.draw(g, WHITE, death.player, CENTER, baseline, NAME, nameWidth, true);
-        FONT.draw(g, dark ? new Color(255, 137, 101) : RED, "has fallen", CENTER, death.clanmate ? 114 : 109, BODY, 144, true);
         drawStats(g, death, text);
     }
 
-    private static void drawCaption(Graphics2D g, DeathBroadcast death, Caption caption, Color text, int width)
+    private static void drawCaption(Graphics2D g, DeathBroadcast death, Caption caption, Color text)
     {
         divider(g, 154);
         FONT.draw(g, text, caption.first, CENTER, 179, BODY, CAPTION_WIDTH, true);
@@ -326,7 +324,7 @@ final class DeathCannonOverlay extends Overlay
         {
             divider(g, 192 + extra);
             PlayerSighting seen = death.sighting;
-            String date = (width < 200 ? SHORT_DATE : DATE).format(seen.time.atZone(ZoneId.systemDefault()));
+            String date = LAST_SEEN_DATE.format(seen.time.atZone(ZoneId.systemDefault()));
             FONT.draw(g, text, "Last seen  \u00b7  " + date, CENTER, 214 + extra, BODY, CAPTION_WIDTH, true);
             FONT.draw(g, text, seen.displayLocation(), CENTER, 235 + extra, BODY, CAPTION_WIDTH, true);
         }
@@ -377,8 +375,8 @@ final class DeathCannonOverlay extends Overlay
 
     private static void drawStat(Graphics2D g, Color text, BufferedImage icon, String value, int x)
     {
-        drawContained(g, icon, x, 122, 20, 20);
-        FONT.draw(g, text, value, x + 24, 139, BODY, 57, false);
+        drawContained(g, icon, x, 112, 20, 20);
+        FONT.draw(g, text, value, x + 24, 129, BODY, 57, false);
     }
 
     private static final java.awt.Polygon HIT = new java.awt.Polygon(
