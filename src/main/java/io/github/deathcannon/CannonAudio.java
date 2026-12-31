@@ -78,7 +78,8 @@ final class CannonAudio
         wav.put(new byte[] {'d', 'a', 't', 'a'}).putInt(dataSize);
         for (int i = 0; i < sampleCount; i++)
         {
-            wav.putShort((short) (samples[i] * Math.min(volume, 100) / 100));
+            double fade = Math.min(1, (sampleCount - 1 - i) / (RATE * 0.04));
+            wav.putShort((short) (samples[i] * Math.min(volume, 100) / 100 * fade));
         }
         return wav.array();
     }
@@ -96,13 +97,11 @@ final class CannonAudio
             double cannon = 0.49 * Math.sin(2 * Math.PI * (42 * t + 3 * (1 - Math.exp(-t * 16))))
                 * Math.exp(-t * 7) + 0.30 * rumble * Math.exp(-t * 5)
                 + 0.29 * noise * Math.exp(-t * 65);
-            double music = note(t - 0.34, 146.83, 0.66, 0.18)
-                + note(t - 0.78, 174.61, 0.58, 0.16)
-                + note(t - 1.12, 220.00, 0.68, 0.17)
-                + note(t - 1.57, 207.65, 0.53, 0.16)
-                + note(t - 1.92, 146.83, 1.34, 0.19)
-                + note(t - 1.92, 110.00, 1.30, 0.10)
-                + note(t - 1.92, 174.61, 1.25, 0.10);
+            double music = note(t - 0.19, 146.83, 2.85, 0.09)
+                + note(t - 0.29, 349.23, 1.15, 0.12)
+                + note(t - 0.94, 329.63, 1.20, 0.11)
+                + note(t - 1.54, 293.66, 1.72, 0.13)
+                + note(t - 1.56, 174.61, 1.66, 0.08);
             double mix = (cannonEnabled ? cannon : 0) + (musicEnabled ? music : 0);
             samples[i] = (short) Math.round(Math.tanh(mix) * Short.MAX_VALUE);
         }
@@ -116,8 +115,8 @@ final class CannonAudio
             return 0;
         }
 
-        double envelope = Math.min(1, time / 0.048) * Math.pow(1 - time / length, 1.4);
+        double envelope = Math.min(1, time / 0.085) * Math.pow(1 - time / length, 1.4);
         double phase = 2 * Math.PI * frequency * time;
-        return gain * envelope * (Math.sin(phase) + 0.27 * Math.sin(2 * phase) + 0.12 * Math.sin(3 * phase));
+        return gain * envelope * (Math.sin(phase) + 0.18 * Math.sin(2.003 * phase) + 0.06 * Math.sin(3 * phase));
     }
 }

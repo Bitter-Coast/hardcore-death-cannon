@@ -3,6 +3,7 @@ package io.github.deathcannon;
 import com.google.inject.Provides;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -15,20 +16,11 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.inject.Inject;
-import javax.swing.SwingUtilities;
-import net.runelite.api.MenuAction;
-import net.runelite.api.Point;
-import net.runelite.api.events.MenuOpened;
-import net.runelite.client.plugins.PluginManager;
-import net.runelite.client.plugins.hiscore.HiscorePlugin;
-import net.runelite.client.plugins.hiscore.HiscorePanel;
-import net.runelite.client.ui.ClientToolbar;
-import net.runelite.client.ui.NavigationButton;
-import net.runelite.client.game.SpriteManager;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Player;
+import net.runelite.api.NPC;
 import net.runelite.api.WorldType;
 import net.runelite.api.WorldView;
 import net.runelite.api.clan.ClanSettings;
@@ -48,8 +40,7 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ClientShutdown;
-import net.runelite.client.hiscore.HiscoreClient;
-import net.runelite.client.hiscore.HiscoreEndpoint;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.input.MouseAdapter;
 import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.Plugin;
@@ -60,7 +51,7 @@ import org.slf4j.LoggerFactory;
 
 @PluginDescriptor(name = "Hardcore Death Cannon",
     internalName = "hardcore-death-cannon",
-    description = "Hardcore death memorials with clan broadcast backup and Hiscore lookups.",
+    description = "Hardcore death memorials with clan broadcast backup and local portraits.",
     tags = {"hardcore", "death", "broadcast"})
 public final class DeathCannonPlugin extends Plugin
 {
@@ -74,15 +65,9 @@ public final class DeathCannonPlugin extends Plugin
     @Inject private DeathCannonOverlay overlay;
     @Inject private ScheduledExecutorService executor;
     @Inject private AudioPlayer audioPlayer;
-    @Inject private HiscoreClient hiscores;
     @Inject private ClientThread clientThread;
     @Inject private MouseManager mouseManager;
 
-    @Inject private PluginManager pluginManager;
-    @Inject private ClientToolbar clientToolbar;
-    @Inject private SpriteManager spriteManager;
-    private NavigationButton lookupButton;
-    private HiscorePanel lookupPanel;
     private final DeathBroadcastRouter router = new DeathBroadcastRouter();
     private final DeathBroadcastRouter testRouter = new DeathBroadcastRouter();
     private DeathBroadcast testMain;
@@ -108,12 +93,20 @@ public final class DeathCannonPlugin extends Plugin
     private final Map<String, PlayerSighting> sightings = new LinkedHashMap<>(16, 0.75f, true);
     private final AtomicLong savedVersion = new AtomicLong();
     private long sightingVersion;
-    private long submittedVersion;
     private long lastSaveAttempt;
     private Future<?> pendingSave;
+    @Inject private okhttp3.OkHttpClient http;
+    private WikiPortraits wiki;
+    private final NpcNames npcNames = new NpcNames();
+    private final EquipmentStore equipment = new EquipmentStore();
+    private volatile Map<String, Integer> ranks = Map.of();
     private boolean loadedSightings;
     private boolean seedPortraits;
     private volatile CannonAudio audio;
+    private CombatPlayback playback;
+    private long retryModelsAt;
+    private DeathBroadcast waitingForName;
+    private long nameDeadline;
     private volatile DeathBroadcast active;
     private volatile long startedAt;
     private volatile long durationMs;
@@ -128,16 +121,81 @@ public final class DeathCannonPlugin extends Plugin
     protected synchronized void startUp()
     {
         audio = new CannonAudio(audioPlayer);
+        ranks = Map.of();
+        executor.execute(this::loadRanks);
+        try
+        {
+            wiki = new WikiPortraits(http, getPluginDirectory());
+            wiki.setEnabled(config.wikiImages());
+        }
+        catch (IOException ex)
+        {
+            LOG.warn("NPC cache directory unavailable", ex);
+        }
         if (!loadedSightings)
         {
             loadedSightings = true;
             executor.execute(this::loadSightings);
+            executor.execute(() -> {
+                try { equipment.restore(getPluginDirectory()); }
+                catch (IOException ex) { LOG.warn("Equipment cache unavailable", ex); }
+            });
         }
         lastSaveAttempt = System.nanoTime();
         seedPortraits = true;
         overlayManager.add(overlay);
         overlay.loadGravestone();
         mouseManager.registerMouseListener(replayClicks);
+    }
+
+    @Subscribe
+    public synchronized void onConfigChanged(ConfigChanged event)
+    {
+        if (wiki != null && "hardcoreDeathCannon".equals(event.getGroup()) && "wikiImages".equals(event.getKey()))
+        {
+            wiki.setEnabled(config.wikiImages());
+        }
+    }
+
+    private void loadRanks()
+    {
+        try
+        {
+            var file = getPluginDirectory().join("top10.txt");
+            if (file.isFile())
+            {
+                try (var reader = file.openBufferedReader())
+                {
+                    ranks = readRanks(reader);
+                }
+            }
+            else
+            {
+                ranks = Map.of();
+            }
+        }
+        catch (IOException ex)
+        {
+            ranks = Map.of();
+            LOG.warn("Could not read local top ten", ex);
+        }
+    }
+
+    static Map<String, Integer> readRanks(BufferedReader reader) throws IOException
+    {
+        Map<String, Integer> result = new LinkedHashMap<>();
+        for (int rank = 1; rank <= 10; rank++)
+        {
+            String line = reader.readLine();
+            if (line == null) { break; }
+            String key = nameKey(line);
+            if (rank == 1 && key.startsWith("\ufeff")) { key = key.substring(1).trim(); }
+            if (key.matches("[a-z0-9 -]{1,12}"))
+            {
+                result.merge(key, rank, (first, duplicate) -> 0);
+            }
+        }
+        return Map.copyOf(result);
     }
 
     private void loadSightings()
@@ -165,19 +223,17 @@ public final class DeathCannonPlugin extends Plugin
     protected synchronized void shutDown()
     {
         saveSightings();
+        if (wiki != null) { wiki.close(); wiki = null; }
+        npcNames.clear();
         pending.clear();
+        waitingForName = null;
         replays.clear();
         router.clear();
         testRouter.clear();
         testMain = null;
-        SwingUtilities.invokeLater(() ->
-        {
-            if (lookupButton != null) { clientToolbar.removeNavigation(lookupButton); }
-            lookupButton = null;
-            lookupPanel = null;
-        });
         portraitRequests.clear();
         active = null;
+        playback = null;
         overlayManager.remove(overlay);
         mouseManager.unregisterMouseListener(replayClicks);
         audio.close();
@@ -196,8 +252,7 @@ public final class DeathCannonPlugin extends Plugin
 
     private Future<?> saveSightings()
     {
-        if (sightingVersion <= savedVersion.get()
-            || (submittedVersion == sightingVersion && pendingSave != null && !pendingSave.isDone()))
+        if (sightingVersion <= savedVersion.get() && !equipment.dirty())
         {
             return pendingSave;
         }
@@ -207,17 +262,17 @@ public final class DeathCannonPlugin extends Plugin
         {
             try
             {
-                if (new SightingStore(getPluginDirectory()).save(snapshot))
+                if (version > savedVersion.get() && new SightingStore(getPluginDirectory()).save(snapshot))
                 {
                     savedVersion.accumulateAndGet(version, Math::max);
                 }
+                equipment.flush(getPluginDirectory());
             }
             catch (IOException ex)
             {
                 LOG.warn("Could not open the Hardcore Death Cannon cache directory", ex);
             }
         });
-        submittedVersion = version;
         lastSaveAttempt = System.nanoTime();
         return pendingSave;
     }
@@ -260,30 +315,81 @@ public final class DeathCannonPlugin extends Plugin
         }
         DeathBroadcast memorial = current != null ? death.withSighting(current, false)
             : death.withSighting(sightings.get(nameKey(death.player)), true);
+        enrich(memorial);
         pending.add(memorial);
         playNext();
-        replays.replaceAll((line, previous) -> nameKey(previous.player).equals(nameKey(memorial.player)) ? memorial : previous);
-        if (config.compactPopup())
+        replays.replaceAll((line, previous) -> previous.player.equalsIgnoreCase(memorial.player) ? memorial : previous);
+    }
+
+    private void enrich(DeathBroadcast death)
+    {
+        if (death.sighting == null || death.lastSeen)
         {
-            return;
-        }
-        hiscores.lookupAsync(death.player.replace('_', ' '), HiscoreEndpoint.HARDCORE_MAIN)
-            .whenComplete((result, error) ->
+            death.appearance = equipment.get(nameKey(death.player));
+            if (death.appearance == null && death.sighting == null)
             {
-                if (error == null)
+                death.appearance = Appearance.starter(death.starterStyle);
+            }
+        }
+        else
+        {
+            Player player = findPlayer(death.player);
+            var body = player == null ? null : player.getPlayerComposition();
+            if (body != null && body.getTransformedNpcId() < 0) { death.appearance = Appearance.capture(body); }
+        }
+        death.prepared = true;
+        death.rank = ranks.getOrDefault(nameKey(death.player), 0);
+        Player local = client.getLocalPlayer();
+        if (local != null && nameKey(death.player).equals(nameKey(local.getName())))
+        {
+            death.topSkill = TopSkill.fromLocalPlayer(client);
+        }
+        prepareKiller(death, local);
+    }
+
+    private void prepareKiller(DeathBroadcast death, Player local)
+    {
+        if (death.killer == null || config.compactPopup()) { return; }
+        npcNames.request(death, config.wikiImages() ? wiki : null);
+        if (local == null || local.getWorldView() == null) { return; }
+        // A broadcast gives a name, not an NPC id. Only use an exact local match.
+        try
+        {
+            for (NPC npc : local.getWorldView().npcs())
+            {
+                if (matchesKiller(death.killer, npc.getName()) && npc.getCombatLevel() > 0)
                 {
-                    memorial.topSkill = TopSkill.fromHiscores(result);
+                    death.sceneNpcId = npc.getId();
+                    death.scenePortrait = PlayerPortrait.renderNpc(npc.getModel());
+                    if (death.scenePortrait != null) { break; }
                 }
-                else
-                {
-                    LOG.debug("Could not look up the Hardcore Worlds top skill", error);
-                }
-            });
+            }
+        }
+        catch (RuntimeException ex)
+        {
+            LOG.debug("Could not draw the killer portrait", ex);
+        }
+    }
+
+    static boolean matchesKiller(String killer, String name)
+    {
+        return name != null && killer != null
+            && killer.equalsIgnoreCase(name.indexOf('<') < 0 ? name : DeathBroadcast.plainText(name));
     }
 
     private void rememberReplay(String originalMessage, DeathBroadcast memorial)
     {
         String line = DeathBroadcast.plainText(originalMessage);
+        // The same death can reach chat twice. Keep the already enriched replay for either text.
+        for (DeathBroadcast previous : replays.values())
+        {
+            if (previous.prepared && previous.player.equalsIgnoreCase(memorial.player)
+                && previous.level == memorial.level && previous.damage.equals(memorial.damage))
+            {
+                memorial = previous;
+                break;
+            }
+        }
         replays.remove(line);
         replays.put(line, memorial);
         if (replays.size() > 100)
@@ -302,6 +408,13 @@ public final class DeathCannonPlugin extends Plugin
         if (memorial != null && memorial.level > config.threshold() && (!config.clanOnly() || memorial.clanmate))
         {
             active = null;
+            playback = null;
+            if (!memorial.prepared) { enrich(memorial); }
+            else if (memorial.npcId < 0 && memorial.sceneNpcId < 0)
+            {
+                prepareKiller(memorial, client.getLocalPlayer());
+            }
+            pending.remove(memorial);
             pending.addFirst(memorial);
             playNext();
         }
@@ -350,52 +463,6 @@ public final class DeathCannonPlugin extends Plugin
     }
 
     @Subscribe
-    public synchronized void onMenuOpened(MenuOpened event)
-    {
-        if (audio == null || client.getGameState() != GameState.LOGGED_IN) { return; }
-        Point mouse = client.getMouseCanvasPosition();
-        DeathBroadcast death = memorialAt(mouse.getX(), mouse.getY());
-        if (death == null && active != null && elapsedMs() < durationMs && overlay.getBounds().contains(mouse.getX(), mouse.getY()))
-        {
-            death = active;
-        }
-        if (death == null) { return; }
-        final String player = death.player;
-        client.createMenuEntry(-1).setOption("Lookup").setTarget("<col=ffffff>" + player)
-            .setType(MenuAction.RUNELITE).onClick(entry -> openHiscores(player));
-    }
-
-    private void openHiscores(String player)
-    {
-        HiscorePlugin hiscore = pluginManager.getPlugins().stream()
-            .filter(p -> p instanceof HiscorePlugin && pluginManager.isPluginEnabled(p))
-            .map(p -> (HiscorePlugin) p).findFirst().orElse(null);
-        if (hiscore == null)
-        {
-            clientThread.invokeLater(() -> client.addChatMessage(ChatMessageType.CONSOLE, "",
-                "Enable RuneLite's HiScore plugin to use death lookups.", null));
-            return;
-        }
-        spriteManager.getSpriteAsync(8920, 0, icon -> SwingUtilities.invokeLater(() ->
-        {
-            if (audio == null) { return; }
-            if (lookupPanel == null)
-            {
-                lookupPanel = hiscore.getInjector().getInstance(HiscorePanel.class);
-                lookupButton = NavigationButton.builder().tooltip("Death Hiscores").icon(icon)
-                    .priority(6).panel(lookupPanel).build();
-                clientToolbar.addNavigation(lookupButton);
-            }
-            SwingUtilities.invokeLater(() ->
-            {
-                if (lookupButton == null) { return; }
-                clientToolbar.openPanel(lookupButton);
-                lookupPanel.lookup(player.replace('_', ' '), HiscoreEndpoint.HARDCORE_MAIN);
-            });
-        }));
-    }
-
-    @Subscribe
     public synchronized void onCommandExecuted(CommandExecuted event)
     {
         if (audio != null && "deathcannon".equalsIgnoreCase(event.getCommand())
@@ -407,12 +474,47 @@ public final class DeathCannonPlugin extends Plugin
                 return;
             }
             String[] args = event.getArguments();
-            if (args.length > 0)
+            String mode = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+            if (mode.equals("npc") && args.length > 1)
             {
-                String mode = args[0].toLowerCase(Locale.ROOT);
+                String name = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).replace('_', ' ');
+                DeathBroadcast test = DeathBroadcast.parse(name + " killed " + local.getName()
+                    + "(" + client.getTotalLevel() + ") with a 12 damage hit.");
+                if (test != null)
+                {
+                    test = test.withSighting(captureSighting(local), false);
+                    enrich(test);
+                    showTest(test);
+                }
+                return;
+            }
+            if (mode.equals("noob") || mode.equals("rebuild"))
+            {
+                DeathBroadcast preview = DeathBroadcast.preview(local.getName(), client.getTotalLevel());
+                enrich(preview);
+                if (mode.equals("noob"))
+                {
+                    preview.appearance = Appearance.starter(preview.starterStyle);
+                }
+                else
+                {
+                    var composition = local.getPlayerComposition();
+                    if (composition == null || composition.getTransformedNpcId() >= 0
+                        || (preview.appearance = Appearance.capture(composition)) == null)
+                    {
+                        client.addChatMessage(ChatMessageType.CONSOLE, "", "No player appearance available.", null);
+                        return;
+                    }
+                }
+                showTest(preview);
+                return;
+            }
+            boolean top = mode.equals("top");
+            if (!mode.isEmpty() && !top)
+            {
                 if (!mode.equals("clan") && !mode.equals("both") && !mode.equals("main-first") && !mode.equals("late-main"))
                 {
-                    client.addChatMessage(ChatMessageType.CONSOLE, "", "Tests: ::deathcannon clan | both | main-first | late-main", null);
+                    client.addChatMessage(ChatMessageType.CONSOLE, "", "Tests: ::deathcannon npc Goblin | top | noob | rebuild | clan | both | main-first | late-main", null);
                     return;
                 }
                 testRouter.clear();
@@ -421,7 +523,7 @@ public final class DeathCannonPlugin extends Plugin
                     + ") with a 12 damage hit in Lumbridge.";
                 DeathBroadcast test = DeathBroadcast.parse(line).withClanmate(true)
                     .withSighting(captureSighting(local), false);
-                test.topSkill = TopSkill.fromLocalPlayer(client);
+                enrich(test);
                 rememberReplay(line, test);
                 client.addChatMessage(ChatMessageType.CONSOLE, "", line, null);
                 long now = monotonicMs();
@@ -434,15 +536,15 @@ public final class DeathCannonPlugin extends Plugin
                     testMainDue = now + (mode.equals("late-main") ? 4000 : 1000);
                 }
                 client.addChatMessage(ChatMessageType.CONSOLE, "", "Death Cannon test: " + mode
-                    + ". Expect exactly one memorial; right-click the test death line to Lookup.", null);
+                    + ". Expect exactly one memorial.", null);
                 return;
             }
             DeathBroadcast preview = DeathBroadcast.preview(local.getName(), client.getTotalLevel())
                 .withClanmate(isClanmate(local.getName()))
                 .withSighting(captureSighting(local), false);
-            preview.topSkill = TopSkill.fromLocalPlayer(client);
-            pending.add(preview);
-            playNext();
+            enrich(preview);
+            if (top) { preview.rank = 5; }
+            showTest(preview);
         }
     }
 
@@ -512,6 +614,7 @@ public final class DeathCannonPlugin extends Plugin
             return;
         }
         String key = nameKey(player.getName());
+        portraitRequests.remove(key, player);
         PlayerSighting previous = sightings.get(key);
         if (previous != null)
         {
@@ -530,6 +633,7 @@ public final class DeathCannonPlugin extends Plugin
             String key = nameKey(player.getName());
             if (!key.isEmpty())
             {
+                if (key.length() <= 12) { equipment.observe(key, player.getPlayerComposition()); }
                 portraitRequests.put(key, player);
             }
         }
@@ -537,9 +641,11 @@ public final class DeathCannonPlugin extends Plugin
 
     private void capturePortraits()
     {
-        if (audio == null || client.getGameState() != GameState.LOGGED_IN
-            || !client.getWorldType().contains(WorldType.HARDCORE_MAIN))
+        if (client.getGameState() != GameState.LOGGED_IN) { return; }
+        if (!client.getWorldType().contains(WorldType.HARDCORE_MAIN))
         {
+            seedPortraits = false;
+            portraitRequests.clear();
             return;
         }
         if (seedPortraits)
@@ -557,8 +663,10 @@ public final class DeathCannonPlugin extends Plugin
         {
             Map.Entry<String, Player> request = requests.next();
             String key = request.getKey();
-            PlayerSighting sighting = captureSighting(request.getValue());
+            Player player = request.getValue();
             requests.remove();
+            if (!key.equals(nameKey(player.getName()))) { continue; }
+            PlayerSighting sighting = captureSighting(player);
             if (sighting != null)
             {
                 remember(key, sighting);
@@ -597,7 +705,9 @@ public final class DeathCannonPlugin extends Plugin
     @Subscribe
     public synchronized void onGameTick(GameTick event)
     {
-        if (sightingVersion > savedVersion.get() && System.nanoTime() - lastSaveAttempt >= SAVE_INTERVAL)
+        if (active != null) { overlay.prepareBackground(); }
+
+        if ((sightingVersion > savedVersion.get() || equipment.dirty()) && System.nanoTime() - lastSaveAttempt >= SAVE_INTERVAL)
         {
             saveSightings();
         }
@@ -631,8 +741,24 @@ public final class DeathCannonPlugin extends Plugin
         }
         for (DeathBroadcast death : router.drain(now)) { enqueueDeath(death); }
         for (DeathBroadcast death : testRouter.drain(now)) { showTest(death); }
-        capturePortraits();
-        playNext();
+        if (npcNames.pending())
+        {
+            npcNames.tick(client, config.wikiImages() ? wiki : null);
+            if (active != null && active.npcId >= 0 && active.npcAttempts == 0) { retryModelsAt = now; }
+        }
+        if (playback != null)
+        {
+            // Retry cold cache models during the wind-up, before the next game tick.
+            if (now >= retryModelsAt)
+            {
+                rebuildNpc(active);
+                rebuildPortrait(active);
+                retryModelsAt = now + (elapsedMs() < 600 ? 100 : 400);
+            }
+            playback.advance((int) elapsedMs());
+        }
+        if (seedPortraits || !portraitRequests.isEmpty()) { capturePortraits(); }
+        if (active != null || !pending.isEmpty()) { playNext(); }
     }
 
     @Subscribe
@@ -644,19 +770,73 @@ public final class DeathCannonPlugin extends Plugin
         }
         switch (event.getGameState())
         {
+            case LOGGED_IN:
+                seedPortraits = client.getWorldType().contains(WorldType.HARDCORE_MAIN);
+                break;
             case HOPPING:
             case LOGIN_SCREEN:
             case CONNECTION_LOST:
                 pending.clear();
+                waitingForName = null;
                 router.clear();
                 testRouter.clear();
-        testMain = null;
+                testMain = null;
+                npcNames.clear();
                 portraitRequests.clear();
                 seedPortraits = true;
                 active = null;
+                playback = null;
                 break;
             default:
                 break;
+        }
+    }
+
+    private void rebuildNpc(DeathBroadcast death)
+    {
+        if (death == null || playback == null || death.npcAttempts >= 8 || death.npcPortrait != null
+            || config.compactPopup()) { return; }
+        int id = death.sceneNpcId >= 0 ? death.sceneNpcId : death.npcId;
+        if (id < 0) { return; }
+        death.npcAttempts++;
+        try
+        {
+            var npc = client.getNpcDefinition(id);
+            if (npc != null && matchesKiller(death.killer, npc.getName()))
+            {
+                npc = NpcAttack.combatForm(client, npc);
+                id = npc.getId();
+                var model = NpcPortrait.build(client, npc);
+                if (model == null) { return; }
+                if (!playback.attachNpc(client, model, id, (int) elapsedMs(),
+                    config.wikiImages() ? wiki : null, DeathBroadcast.plainText(npc.getName())))
+                {
+                    if (death.scenePortrait == null) { death.npcPortrait = NpcPortrait.idlePortrait(client, id, model); }
+                    else { death.npcAttempts = 8; }
+                }
+            }
+        }
+        catch (RuntimeException ex)
+        {
+            death.npcAttempts = 8;
+            LOG.debug("Cannot reconstruct NPC portrait", ex);
+        }
+    }
+
+    private void rebuildPortrait(DeathBroadcast death)
+    {
+        if (death == null || playback == null || death.appearance == null || death.rebuiltPortrait != null
+            || death.modelAttempts >= 16 || config.compactPopup()) { return; }
+        death.modelAttempts++;
+        try
+        {
+            var model = CharacterModel.build(client, death.appearance);
+            if (model != null) { playback.attachPlayer(client, model, (int) elapsedMs()); }
+        }
+        catch (RuntimeException ex)
+        {
+            death.modelAttempts = 16;
+            LOG.debug("Cannot reconstruct character", ex);
         }
     }
 
@@ -667,15 +847,39 @@ public final class DeathCannonPlugin extends Plugin
             return;
         }
 
-        DeathBroadcast next = pending.poll();
+        DeathBroadcast next = pending.peek();
+        // On the first lookup a late NPC id can arrive after the fallback strike.
+        // Bound the wait and keep the configured display duration intact.
+        if (next != null && !config.compactPopup() && npcNames.resolving(next))
+        {
+            long now = monotonicMs();
+            if (waitingForName != next)
+            {
+                waitingForName = next;
+                nameDeadline = now + 1200;
+            }
+            if (now < nameDeadline)
+            {
+                active = null;
+                playback = null;
+                return;
+            }
+        }
+        waitingForName = null;
+        pending.poll();
         if (next != null)
         {
             int popupSeconds = Math.max(1, Math.min(15, config.popupSeconds()));
             durationMs = TimeUnit.SECONDS.toMillis(popupSeconds);
             startedAt = System.nanoTime();
+            overlay.prepareBackground();
             playMemorialSounds(popupSeconds);
         }
+        playback = next == null || config.compactPopup() ? null : new CombatPlayback(next, (int) durationMs);
         active = next;
+        retryModelsAt = monotonicMs() + 100;
+        rebuildNpc(next);
+        rebuildPortrait(next);
     }
 
     private void playMemorialSounds(int popupSeconds)

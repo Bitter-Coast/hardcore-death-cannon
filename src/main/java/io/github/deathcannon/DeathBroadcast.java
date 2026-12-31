@@ -1,5 +1,6 @@
 package io.github.deathcannon;
 
+import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -15,23 +16,51 @@ final class DeathBroadcast
     private static final Pattern UNNAMED_KILLER = Pattern.compile(
         PLAYER_AND_LEVEL + " was killed by " + HIT, Pattern.CASE_INSENSITIVE);
     private static final Pattern COLOR_CODES = Pattern.compile("@[a-z_]+@", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PREFIX = Pattern.compile("^\\[[^\\]]*\\]\\s*");
+    private static final Pattern SPACES = Pattern.compile("\\s+");
     private static final Pattern TAGS = Pattern.compile("<[^>]*>");
 
     final String player;
     final String levelText;
     final int level;
-    final String cause;
+    final String killer;
+    final String damage;
+    boolean prepared;
+    int rank;
+    volatile BufferedImage killerPortrait;
+    BufferedImage scenePortrait;
+    volatile BufferedImage npcPortrait;
+    int npcId = -1;
+    int sceneNpcId = -1;
+    int npcAttempts;
+
+    BufferedImage killerImage()
+    {
+        if (npcPortrait != null) { return npcPortrait; }
+        if (scenePortrait != null) { return scenePortrait; }
+        return killerPortrait;
+    }
+
+    volatile int hitAge = -1;
+    volatile int lunge;
+    volatile boolean attackPose;
+    boolean deathPose;
+    volatile BufferedImage rebuiltPortrait;
+    Appearance appearance;
+    int modelAttempts;
+    final int starterStyle = java.util.concurrent.ThreadLocalRandom.current().nextInt(4);
     final boolean lastSeen;
     final boolean clanmate;
     final PlayerSighting sighting;
-    volatile TopSkill topSkill;
+    TopSkill topSkill;
 
-    private DeathBroadcast(String player, String levelText, int level, String cause, PlayerSighting sighting, boolean lastSeen, boolean clanmate)
+    private DeathBroadcast(String player, String levelText, int level, String killer, String damage, PlayerSighting sighting, boolean lastSeen, boolean clanmate)
     {
         this.player = player;
         this.levelText = levelText;
         this.level = level;
-        this.cause = cause;
+        this.killer = killer;
+        this.damage = damage;
         this.lastSeen = lastSeen;
         this.clanmate = clanmate;
         this.sighting = sighting;
@@ -39,22 +68,23 @@ final class DeathBroadcast
 
     DeathBroadcast withSighting(PlayerSighting sighting, boolean lastSeen)
     {
-        return sighting == null ? this : new DeathBroadcast(player, levelText, level, cause, sighting, lastSeen, clanmate);
+        return sighting == null ? this : new DeathBroadcast(player, levelText, level, killer, damage, sighting, lastSeen, clanmate);
     }
 
     DeathBroadcast withClanmate(boolean clanmate)
     {
-        return clanmate ? new DeathBroadcast(player, levelText, level, cause, sighting, lastSeen, true) : this;
+        return clanmate ? new DeathBroadcast(player, levelText, level, killer, damage, sighting, lastSeen, true) : this;
     }
 
     static DeathBroadcast preview(String name, int level)
     {
-        return new DeathBroadcast(name, Integer.toString(level), level, "Goblin (12 damage)", null, false, false);
+        return new DeathBroadcast(name, Integer.toString(level), level, "Goblin", "12", null, false, false);
     }
 
     static DeathBroadcast parse(String message)
     {
-        String plain = plainText(message).replaceFirst("^\\[[^\\]]*\\]\\s*", "");
+        if (message == null || message.isEmpty()) { return null; }
+        String plain = PREFIX.matcher(plainText(message)).replaceFirst("");
         Matcher match = NAMED_KILLER.matcher(plain);
         boolean named = match.matches();
         if (!named)
@@ -70,17 +100,17 @@ final class DeathBroadcast
         String player = match.group(victim).trim();
         String display = match.group(victim + 1).toLowerCase(Locale.ROOT);
         String damage = match.group(victim + 2);
-        String cause = named ? match.group(1).trim() + " (" + damage + " damage)" : damage + " damage hit";
+        String killer = named ? match.group(1).trim() : null;
         int level = display.endsWith("k")
             ? new BigDecimal(display.substring(0, display.length() - 1)).movePointRight(3).intValueExact()
             : Integer.parseInt(display.replace(",", ""));
         return player.isEmpty() || level <= 0 || level > 2376
-            ? null : new DeathBroadcast(player, display, level, cause, null, false, false);
+            ? null : new DeathBroadcast(player, display, level, killer, damage, null, false, false);
     }
 
     static String plainText(String message)
     {
         String plain = TAGS.matcher(message.replace("<br>", " ")).replaceAll("").replace('\u00a0', ' ');
-        return COLOR_CODES.matcher(plain).replaceAll("").trim().replaceAll("\\s+", " ");
+        return SPACES.matcher(COLOR_CODES.matcher(plain).replaceAll("").trim()).replaceAll(" ");
     }
 }

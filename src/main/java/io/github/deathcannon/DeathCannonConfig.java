@@ -18,7 +18,7 @@ public interface DeathCannonConfig extends Config
 
     @Range(min = 0, max = 100)
     @ConfigItem(keyName = "volume", name = "Volume",
-        description = "Volume for the original cues. Custom cues use this when game sound effects are muted. Set to 0 for silence.", position = 1)
+        description = "Volume for the built-in cues. Custom cues use this when game sound effects are muted. Set to 0 for silence.", position = 1)
     default int volume()
     {
         return 45;
@@ -55,7 +55,7 @@ public interface DeathCannonConfig extends Config
     }
 
     @ConfigItem(keyName = "memorialMusic", name = "Memorial music",
-        description = "Play the fanfare when a memorial starts.", position = 6)
+        description = "Play the memorial cue when a memorial starts.", position = 6)
     default boolean memorialMusic()
     {
         return true;
@@ -63,7 +63,7 @@ public interface DeathCannonConfig extends Config
 
     @Range(min = -1, max = 65535)
     @ConfigItem(keyName = "cannonSoundId", name = "Cannon sound ID",
-        description = "OSRS sound effect ID. Set to -1 for the original cannon sound.", position = 7)
+        description = "OSRS sound effect ID. Set to -1 for the built-in cannon sound.", position = 7)
     default int cannonSoundId()
     {
         return -1;
@@ -71,7 +71,7 @@ public interface DeathCannonConfig extends Config
 
     @Range(min = -1, max = 65535)
     @ConfigItem(keyName = "memorialSoundId", name = "Memorial sound ID",
-        description = "OSRS sound effect ID. Set to -1 for the original memorial music.", position = 8)
+        description = "OSRS sound effect ID. Set to -1 for the built-in memorial music.", position = 8)
     default int memorialSoundId()
     {
         return -1;
@@ -82,5 +82,19 @@ public interface DeathCannonConfig extends Config
     default boolean clanOnly()
     {
         return false;
+    }
+
+    @ConfigItem(keyName = "wikiImages", name = "OSRS Wiki NPC images and styles",
+        description = "Fetch and cache monster images and attack styles from oldschool.runescape.wiki using the NPC name.", position = 10)
+    default boolean wikiImages()
+    {
+        return true;
+    }
+
+    @ConfigItem(keyName = "background", name = "Memorial background",
+        description = "Choose a full memorial frame or a scroll from the game cache.", position = 11)
+    default MemorialBackground background()
+    {
+        return MemorialBackground.CLUE;
     }
 }

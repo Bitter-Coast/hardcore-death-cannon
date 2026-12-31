@@ -32,6 +32,7 @@ final class DeathBroadcastRouter
 
     List<DeathBroadcast> drain(long now)
     {
+        if (waiting.isEmpty() || waiting.values().iterator().next().due > now) { return List.of(); }
         List<DeathBroadcast> ready = new ArrayList<>();
         Iterator<Map.Entry<String, Candidate>> entries = waiting.entrySet().iterator();
         while (entries.hasNext())
