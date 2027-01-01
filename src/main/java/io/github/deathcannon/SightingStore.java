@@ -39,9 +39,23 @@ final class SightingStore
 
     Map<String, PlayerSighting> load()
     {
+        try
+        {
+            return read(Map.of());
+        }
+        catch (IOException ex)
+        {
+            LOG.warn("Could not read the Hardcore Death Cannon sighting cache", ex);
+            return new LinkedHashMap<>();
+        }
+    }
+
+    // Saving must fail if the existing cache cannot be read in full.
+    private Map<String, PlayerSighting> read(Map<String, PlayerSighting> snapshot) throws IOException
+    {
         Map<String, PlayerSighting> result = new LinkedHashMap<>();
         try (InputStream stream = file.openInputStream();
-             DataInputStream in = new DataInputStream(new GZIPInputStream(stream)))
+             DataInputStream in = new DataInputStream(new GZIPInputStream(stream, 32768)))
         {
             if (in.readInt() != FORMAT)
             {
@@ -61,20 +75,21 @@ final class SightingStore
                 int world = in.readInt();
                 WorldPoint tile = in.readBoolean() ? new WorldPoint(in.readInt(), in.readInt(), in.readInt()) : null;
                 in.readFully(packed.array());
+                // Most portraits are already in memory when saving. Avoid creating up to 500 duplicate images.
+                PlayerSighting current = snapshot.get(name);
+                if (current != null && !time.isAfter(current.time)) { continue; }
                 packed.asIntBuffer().get(pixels);
                 BufferedImage portrait = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
                 portrait.setRGB(0, 0, SIZE, SIZE, pixels, 0, SIZE);
                 result.put(name, new PlayerSighting(portrait, time, world, tile));
             }
+            if (in.read() != -1) { throw new IOException("Unexpected sighting data"); }
         }
         catch (NoSuchFileException ignored)
         {
             // First launch.
         }
-        catch (IOException ex)
-        {
-            LOG.warn("Could not read the Hardcore Death Cannon sighting cache", ex);
-        }
+        snapshot.forEach((name, sighting) -> result.merge(name, sighting, SightingStore::newest));
         return result;
     }
 
@@ -95,9 +110,7 @@ final class SightingStore
                 try (FileChannel channel = lockFile.openFileChannel(StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                      FileLock lock = channel.lock())
                 {
-                    Map<String, PlayerSighting> combined = load();
-                    snapshot.forEach((name, sighting) -> combined.merge(name, sighting, SightingStore::newest));
-                    write(combined);
+                    write(read(snapshot));
                 }
                 return true;
             }
@@ -118,7 +131,7 @@ final class SightingStore
         Filepath temporary = file.getParent().createTempFile("sightings-", ".tmp");
         try
         {
-            try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(temporary.openOutputStream())))
+            try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(temporary.openOutputStream(), 32768)))
             {
                 out.writeInt(FORMAT);
                 out.writeInt(newest.size());

@@ -10,6 +10,7 @@ final class PlayerSighting
     final Instant time;
     final int world;
     final WorldPoint tile;
+    private volatile String location;
 
     PlayerSighting(BufferedImage portrait, Instant time, int world, WorldPoint tile)
     {
@@ -21,6 +22,7 @@ final class PlayerSighting
 
     String displayLocation()
     {
-        return WorldMapLabels.nearest(tile);
+        if (location == null) { location = WorldMapLabels.nearest(tile); }
+        return location;
     }
 }

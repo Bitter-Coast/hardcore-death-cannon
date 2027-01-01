@@ -11,10 +11,8 @@ Open a pull request to runelite/plugin-hub master. If updating an existing open 
 
 ## Suggested update description
 
-Adds right-click death lookups using RuneLite's Hiscore panel on the Hardcore Worlds endpoint. Adds a delayed fallback for own-clan system death messages when the main broadcast is absent, with duplicate suppression in both arrival orders. Includes local commands to test clan-only delivery, main priority, and late-main suppression. Keeps default sounds, 71% scale, and the 250 total-level threshold.
+Adds a local top-ten banner, on-demand OSRS Wiki images for locally matched NPC names, locally rebuilt player models, a Clue Scroll background by default and an optional iron frame, a separate last-seen footer and a softer memorial cue. Removes external Hiscores lookups.
 
 ## Validation
 
-Run gradle regression, then gradle run. Enable HiScore and Hardcore Death Cannon. Run the four documented test commands, check each produces exactly one memorial, and right-click the test chat line and popup to open Death Hiscores. Verify a live main/clan pair on a Hardcore World before submitting. Automated checks do not establish live game delivery.
-
-[Plugin Hub submission guide](https://github.com/runelite/plugin-hub#submitting-a-plugin)
+Run `gradle --offline regression` and `gradle regression --args=wiki` and inspect the generated sheets and WAV. In RuneLite, compare the rebuild, noob and top previews, compact mode, dragging, replay and the four clan scenarios in the README. Verify live message formats, NPC matching and a real main/clan pair on a Hardcore World before submission.
